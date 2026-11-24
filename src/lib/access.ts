@@ -42,6 +42,11 @@ export class Workspace {
     this.email = user.email.trim().toLowerCase();
   }
 
+  /** The store, for saving uploaded files (they belong to no space; their address is the secret). */
+  fileStore(): PageStore {
+    return this.store;
+  }
+
   /** The spaces this person belongs to (creating their Personal space, and HQ, on first use). */
   async spaces(): Promise<Space[]> {
     if (!this.cache) this.cache = await ensureSpacesFor(this.store, this.user, this.allowed);

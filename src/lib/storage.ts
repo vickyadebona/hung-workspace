@@ -118,6 +118,16 @@ export interface PageStore {
   getIntegration(email: string, provider: string): Promise<string | null>;
   saveIntegration(email: string, provider: string, sealed: string): Promise<void>;
   deleteIntegration(email: string, provider: string): Promise<void>;
+  /** An uploaded image. `id` is 32 random hex characters, so it cannot be guessed. */
+  saveFile(file: StoredFile): Promise<void>;
+  getFile(id: string): Promise<StoredFile | null>;
+}
+
+export interface StoredFile {
+  id: string;
+  mime: string;
+  owner: string;
+  data: Buffer;
 }
 
 export interface UserProfile {
@@ -237,6 +247,8 @@ export abstract class BasePageStore implements PageStore {
   protected abstract writeUser(user: UserProfile): Promise<void>;
   protected abstract readIntegration(email: string, provider: string): Promise<string | null>;
   protected abstract writeIntegration(email: string, provider: string, sealed: string | null): Promise<void>;
+  protected abstract writeFile(file: StoredFile): Promise<void>;
+  protected abstract readFile(id: string): Promise<StoredFile | null>;
 
   /** Run a mutation on its own. The file store overrides this to queue edits (one process, one writer). */
   protected exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -250,6 +262,15 @@ export abstract class BasePageStore implements PageStore {
 
   async listSpaces(): Promise<Space[]> {
     return this.readSpaces();
+  }
+
+  async saveFile(file: StoredFile): Promise<void> {
+    if (!/^[a-f0-9]{32}$/.test(file.id)) throw new Error('Invalid file id');
+    await this.writeFile({ ...file, owner: file.owner.trim().toLowerCase() });
+  }
+
+  async getFile(id: string): Promise<StoredFile | null> {
+    return /^[a-f0-9]{32}$/.test(id) ? this.readFile(id) : null;
   }
 
   async getIntegration(email: string, provider: string): Promise<string | null> {
@@ -793,5 +814,27 @@ export class FilePageStore extends BasePageStore {
     const tmp = `${this.usersFile}.${process.pid}.tmp`;
     await fs.writeFile(tmp, JSON.stringify([...all, user], null, 2) + '\n', 'utf8');
     await fs.rename(tmp, this.usersFile);
+  }
+
+  private get filesDir() {
+    return path.join(this.dir, '.files');
+  }
+
+  protected async writeFile(file: StoredFile): Promise<void> {
+    await fs.mkdir(this.filesDir, { recursive: true });
+    const base = path.join(this.filesDir, file.id);
+    await fs.writeFile(`${base}.json`, JSON.stringify({ mime: file.mime, owner: file.owner }), { mode: 0o600 });
+    await fs.writeFile(`${base}.bin`, file.data, { mode: 0o600 });
+  }
+
+  protected async readFile(id: string): Promise<StoredFile | null> {
+    const base = path.join(this.filesDir, id);
+    try {
+      const meta = JSON.parse(await fs.readFile(`${base}.json`, 'utf8'));
+      return { id, mime: String(meta.mime), owner: String(meta.owner ?? ''), data: await fs.readFile(`${base}.bin`) };
+    } catch (e: any) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
   }
 }

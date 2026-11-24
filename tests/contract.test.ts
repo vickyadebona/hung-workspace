@@ -22,6 +22,19 @@ const makers: Record<string, () => Promise<PageStore>> = {
 for (const [name, make] of Object.entries(makers)) {
   const t = (title: string, fn: (s: PageStore) => Promise<void>) => test(`[${name}] ${title}`, async () => fn(await make()));
 
+  t('files: saved and read back byte for byte, bad ids refused', async (s) => {
+    const id = 'ab'.repeat(16);
+    const data = Buffer.from([0, 1, 2, 250, 255, 0, 7]);
+    await s.saveFile({ id, mime: 'image/png', owner: 'A@x.com', data });
+    const back = await s.getFile(id);
+    assert.deepEqual(back?.data, data);
+    assert.equal(back?.mime, 'image/png');
+    assert.equal(back?.owner, 'a@x.com');
+    assert.equal(await s.getFile('cd'.repeat(16)), null);
+    assert.equal(await s.getFile('../x'), null);
+    await assert.rejects(() => s.saveFile({ id: 'short', mime: 'image/png', owner: 'a', data }));
+  });
+
   t('create, nest, list without bodies, order', async (s) => {
     const a = await s.create({ title: 'A', body: '# hi' });
     const b = await s.create({ title: 'B', parent: a.id });

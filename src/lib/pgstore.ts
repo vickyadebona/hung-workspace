@@ -5,7 +5,7 @@ import {
   sanitizeViews,
   type Props,
 } from './dbschema.ts';
-import { BasePageStore, LEGACY_SPACE_ID, cleanSpace, type Page, type PageKind, type PageMeta, type Space, type UserProfile } from './storage.ts';
+import { BasePageStore, LEGACY_SPACE_ID, cleanSpace, type Page, type PageKind, type PageMeta, type Space, type StoredFile, type UserProfile } from './storage.ts';
 
 /** The one thing the store needs from a Postgres driver. Neon's HTTP driver and PGlite (tests) both fit. */
 export interface Sql {
@@ -52,6 +52,13 @@ const SCHEMA = [
     sealed     text NOT NULL,
     updated_at text NOT NULL,
     PRIMARY KEY (email, provider)
+  )`,
+  `CREATE TABLE IF NOT EXISTS files (
+    id         text PRIMARY KEY,
+    mime       text NOT NULL,
+    owner      text NOT NULL,
+    data       bytea NOT NULL,
+    created_at text NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS pages_database_idx ON pages (database_id) WHERE trashed_at IS NULL`,
   `CREATE INDEX IF NOT EXISTS pages_parent_idx ON pages (parent) WHERE trashed_at IS NULL`,
@@ -248,5 +255,20 @@ export class PgPageStore extends BasePageStore {
        ON CONFLICT (email, provider) DO UPDATE SET sealed = EXCLUDED.sealed, updated_at = EXCLUDED.updated_at`,
       [email, provider, sealed, new Date().toISOString()],
     );
+  }
+
+  // bytea goes in and out as base64 text, which works the same over Neon's HTTP driver and in tests.
+  protected async writeFile(file: StoredFile): Promise<void> {
+    await (await this.db()).query(
+      `INSERT INTO files (id, mime, owner, data, created_at) VALUES ($1,$2,$3,decode($4,'base64'),$5)
+       ON CONFLICT (id) DO NOTHING`,
+      [file.id, file.mime, file.owner, file.data.toString('base64'), new Date().toISOString()],
+    );
+  }
+
+  protected async readFile(id: string): Promise<StoredFile | null> {
+    const { rows } = await (await this.db()).query(`SELECT mime, owner, encode(data,'base64') AS b64 FROM files WHERE id = $1`, [id]);
+    const r = rows[0];
+    return r ? { id, mime: r.mime, owner: r.owner, data: Buffer.from(String(r.b64), 'base64') } : null;
   }
 }

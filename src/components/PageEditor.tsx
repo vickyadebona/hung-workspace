@@ -34,7 +34,16 @@ interface Props {
 const SAVE_DELAY_MS = 800;
 
 export default function PageEditor({ page, theme, onMeta, onReload, extra, ancestors = [], subpages = [], spaceName, onOpen, onSubCreated }: Props) {
-  const editor = useCreateBlockNote({ schema: pageSchema });
+  const editor = useCreateBlockNote({
+    schema: pageSchema,
+    // Pasted, dropped or chosen images are stored by the workspace and shown from its own address.
+    uploadFile: async (file: File) => {
+      const res = await fetch('/api/files', { method: 'POST', body: file, headers: { 'content-type': file.type || 'application/octet-stream' } });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || 'Could not upload the image');
+      return out.url as string;
+    },
+  });
   // pages that appear as blocks in the text (the rest, if any, are listed under the text)
   const [inline, setInline] = useState<string[]>([]);
   const toMarkdown = useCallback(() => editor.blocksToMarkdownLossy(childPagesToLinks(editor.document as any[], (id) => pageRegistry.pages.get(id)) as any), [editor]);

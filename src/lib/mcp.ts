@@ -1,10 +1,11 @@
 import type { Workspace } from './access.ts';
 import { HttpError } from './access.ts';
+import { saveImage } from './files.ts';
 
 /**
  * A small Model Context Protocol server (JSON-RPC over HTTP, no streaming) so Claude, Duet and other MCP clients can work
  * with one person's workspace. Everything goes through the same access layer as the app, so a tool only ever sees what
- * that person can see. Tools: read your tasks, add a task, tick one off, search, read a page.
+ * that person can see. Tools: read your tasks, add a task, tick one off, search, read a page, create a page (Personal space only).
  */
 const PROTOCOL = '2025-06-18';
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -65,6 +66,29 @@ const TOOLS = [
     description: 'Read one page as Markdown. For a database it lists the first 50 rows.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     annotations: { readOnlyHint: true, title: 'Read a page' },
+  },
+  {
+    name: 'create_page',
+    description:
+      'Create a new page in the user\'s Personal space (never a shared space), with a Markdown body. Optionally nest it under an existing Personal-space page by id. Returns the new page id. Use search first to avoid creating duplicates.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        body: { type: 'string', description: 'Page content as Markdown' },
+        parent: { type: 'string', description: 'Optional id of a page in your Personal space to nest this under' },
+        icon: { type: 'string', description: 'Optional emoji' },
+      },
+      required: ['title'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, title: 'Create a page' },
+  },
+  {
+    name: 'upload_image',
+    description:
+      'Upload an image (PNG, JPEG, GIF or WebP, up to 4 MB) and get back a url. Put it in a page body as Markdown: ![caption](url). Send the image as base64 text.',
+    inputSchema: { type: 'object', properties: { data_base64: { type: 'string', description: 'The image file, base64-encoded' } }, required: ['data_base64'] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, title: 'Upload an image' },
   },
 ] as const;
 
@@ -128,6 +152,31 @@ async function callTool(ws: Workspace, name: string, args: Record<string, unknow
       }
       return text(`# ${page.title}\n\n${page.body ?? ''}`.slice(0, 60_000));
     }
+    case 'create_page': {
+      const title = typeof args.title === 'string' ? args.title.trim() : '';
+      if (!title) return text('Give the page a title.', true);
+      const personal = (await ws.spaces()).find((x) => x.kind === 'personal');
+      if (!personal) return text('Personal space not found.', true);
+      const parent = typeof args.parent === 'string' && args.parent ? args.parent : null;
+      if (parent) {
+        const p = await ws.get(parent);
+        if (!p || p.space !== personal.id || p.kind === 'database') return text('Parent must be a regular page in your Personal space.', true);
+      }
+      const page = await ws.create({
+        space: personal.id,
+        title,
+        parent,
+        body: typeof args.body === 'string' ? args.body.slice(0, 500_000) : '',
+        icon: typeof args.icon === 'string' ? args.icon : undefined,
+      } as any);
+      return asJson({ created: { id: page.id, title: page.title, parent: page.parent ?? null } });
+    }
+    case 'upload_image': {
+      const b64 = typeof args.data_base64 === 'string' ? args.data_base64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '') : '';
+      if (!b64) return text('Send the image as base64 in data_base64.', true);
+      const img = await saveImage(ws.fileStore(), ws.email, Buffer.from(b64, 'base64'));
+      return asJson({ url: img.url, markdown: `![](${img.url})` });
+    }
     default:
       return null;
   }
@@ -147,7 +196,7 @@ export async function handleRpc(msg: Rpc, ws: Workspace, now?: Date): Promise<Re
         protocolVersion: SUPPORTED.includes(asked) ? asked : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'hung-workspace', version: '1.0.0' },
-        instructions: 'Your Hung Workspace: read and add your own tasks, and search or read your pages.',
+        instructions: 'Your Hung Workspace: read and add your own tasks, search or read your pages, and create pages in your Personal space.',
       });
     }
     case 'ping':

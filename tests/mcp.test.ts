@@ -50,7 +50,7 @@ test('protocol basics: initialize, notifications, tools/list, unknown things', a
   assert.equal(init.result.protocolVersion, '2025-03-26');
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, ws), null);
   const list: any = await handleRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, ws);
-  assert.deepEqual(list.result.tools.map((t: any) => t.name), ['list_tasks', 'add_task', 'complete_task', 'search', 'read_page']);
+  assert.deepEqual(list.result.tools.map((t: any) => t.name), ['list_tasks', 'add_task', 'complete_task', 'search', 'read_page', 'create_page', 'upload_image']);
   const nope: any = await handleRpc({ jsonrpc: '2.0', id: 3, method: 'nope' }, ws);
   assert.equal(nope.error.code, -32601);
   const badTool: any = await handleRpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'rm_rf' } }, ws);
@@ -118,4 +118,44 @@ test('list_tasks filters, sorts soonest first and caps the list', async () => {
 
   assert.equal((await call(ws, 'list_tasks', { list: 'my tasks' }, now)).data.total, 4);
   assert.equal((await call(ws, 'list_tasks', { list: 'nothing like this' }, now)).data.total, 0);
+});
+
+test('create_page writes to the Personal space only, optionally nested', async () => {
+  const store = await fresh();
+  const ws = as(store, VICKY);
+  const root = (await call(ws, 'create_page', { title: 'Meetings', body: 'index' })).data.created;
+  const child = (await call(ws, 'create_page', { title: 'Standup', body: '## Summary\nHi', parent: root.id })).data.created;
+  assert.equal(child.parent, root.id);
+  assert.match((await call(ws, 'read_page', { id: child.id })).text, /## Summary/);
+  const personal = (await ws.spaces()).find((s) => s.kind === 'personal')!;
+  assert.equal((await ws.get(child.id))!.space, personal.id);
+  // Andrew cannot see it, nor nest under it
+  const andrew = as(store, ANDREW);
+  assert.equal((await call(andrew, 'read_page', { id: root.id })).isError, true);
+  assert.equal((await call(andrew, 'create_page', { title: 'x', parent: root.id })).isError, true);
+  // a page in a shared space is not an acceptable parent
+  const hq = await ws.createSpace('Team');
+  const shared = await ws.create({ space: hq.id, title: 'Shared' } as any);
+  assert.equal((await call(ws, 'create_page', { title: 'x', parent: shared.id })).isError, true);
+  assert.equal((await call(ws, 'create_page', { title: '  ' })).isError, true);
+});
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('rest-of-image')]);
+
+test('upload_image stores real images, refuses everything else, and the url can be used in a page', async () => {
+  const store = await fresh();
+  const ws = as(store, VICKY);
+  const up = (await call(ws, 'upload_image', { data_base64: PNG.toString('base64') })).data;
+  assert.match(up.url, /^\/api\/files\/[a-f0-9]{32}$/);
+  const file = await store.getFile(up.url.split('/').pop());
+  assert.equal(file!.mime, 'image/png');
+  assert.deepEqual(file!.data, PNG);
+  assert.equal(await store.getFile('../../etc/passwd'), null);
+  const page = (await call(ws, 'create_page', { title: 'Slides', body: `Slide 1\n\n${up.markdown}` })).data.created;
+  assert.match((await call(ws, 'read_page', { id: page.id })).text, /!\[\]\(\/api\/files\/[a-f0-9]{32}\)/);
+  // not an image (even if the caller says so), empty, and too big
+  assert.equal((await call(ws, 'upload_image', { data_base64: Buffer.from('<svg onload=alert(1)>').toString('base64') })).isError, true);
+  assert.equal((await call(ws, 'upload_image', { data_base64: '' })).isError, true);
+  const big = Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]);
+  assert.equal((await call(ws, 'upload_image', { data_base64: big.toString('base64') })).isError, true);
 });
