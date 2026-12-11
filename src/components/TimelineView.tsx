@@ -3,6 +3,7 @@ import { PlusIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { dayIso, dayNumber, isoDate, timelineRange, timelineSpan, TIMELINE_ZOOMS, type Row, type TimelineZoom } from '../lib/dbschema';
 import type { ViewProps } from './DbViews';
 
@@ -44,6 +45,7 @@ export default function TimelineView(p: ViewProps) {
   const today = todayNumber();
   const scroller = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
 
@@ -116,6 +118,8 @@ export default function TimelineView(p: ViewProps) {
   };
 
   const months = monthMarks(range.from, range.to);
+  /** Where the bar being dragged would land, to highlight those dates in the header and the grid. */
+  const target = drag?.moved ? moved(drag) : null;
   const weekendShade: CSSProperties =
     zoom === 'quarter'
       ? {}
@@ -147,6 +151,13 @@ export default function TimelineView(p: ViewProps) {
           <div className="sticky top-0 z-20 flex border-b bg-background">
             <div className={cn(NAME_COL, 'sticky left-0 z-10 flex flex-none items-end border-r bg-background px-2 pb-1 text-xs text-muted-foreground')}>{p.rows.length} items</div>
             <div className="relative h-11 flex-none" style={{ width }}>
+              {target && (
+                <div
+                  aria-hidden
+                  className="absolute inset-y-0 border-x border-primary/60 bg-primary/15"
+                  style={{ left: (target.start - range.from) * dw, width: (target.end - target.start + 1) * dw }}
+                />
+              )}
               {months.map((m) => (
                 <div key={m.day} className="absolute top-0 h-full border-l px-1.5 pt-1 text-xs font-medium whitespace-nowrap" style={{ left: (m.day - range.from) * dw }}>
                   {m.label}
@@ -154,11 +165,21 @@ export default function TimelineView(p: ViewProps) {
               ))}
               {zoom !== 'quarter' &&
                 Array.from({ length: days }, (_, i) => range.from + i)
-                  .filter((n) => zoom === 'week' || weekday(n) === 1)
+                  .filter((n) => {
+                    if (zoom === 'week') return true;
+                    const edge = target && (n === target.start || n === target.end);
+                    const crowded = target && (Math.abs(n - target.start) <= 2 || Math.abs(n - target.end) <= 2);
+                    // week starts, plus the dragged bar's own start and end (hiding week starts right next to them)
+                    return edge || (weekday(n) === 1 && !crowded);
+                  })
                   .map((n) => (
                     <div
                       key={n}
-                      className={cn('absolute bottom-1 text-center text-[10px] text-muted-foreground', n === today && 'font-semibold text-primary')}
+                      className={cn(
+                        'absolute bottom-1 text-center text-[10px] text-muted-foreground',
+                        n === today && 'font-semibold text-primary',
+                        target && (n === target.start || n === target.end) && 'font-semibold text-foreground',
+                      )}
                       style={{ left: (n - range.from) * dw, width: zoom === 'week' ? dw : undefined }}
                     >
                       {Number(dayIso(n).slice(8))}
@@ -190,6 +211,11 @@ export default function TimelineView(p: ViewProps) {
                 >
                   {shown ? (
                     <>
+                      <Tooltip
+                        open={(drag?.id === r.id && drag.moved) || (hoverId === r.id && !drag)}
+                        onOpenChange={(o) => setHoverId(o ? r.id : null)}
+                      >
+                      <TooltipTrigger asChild>
                       <button
                         type="button"
                         className={cn(
@@ -199,7 +225,6 @@ export default function TimelineView(p: ViewProps) {
                         )}
                         style={{ left, width: Math.max(barW, 6) }}
                         aria-label={`${label}: ${fmtRange(shown)}. Drag to move, or press Enter to open.`}
-                        title={`${label} · ${fmtRange(shown)}`}
                         onPointerDown={(e) => startDrag(e, r, 'move')}
                         onClick={(e) => {
                           // pointer clicks are handled on release (so a drag doesn't also open the row); this is for the keyboard
@@ -214,6 +239,12 @@ export default function TimelineView(p: ViewProps) {
                           <span aria-hidden className="absolute inset-y-0 right-0 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, r, 'end')} />
                         )}
                       </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" sideOffset={6} className="flex-col items-start gap-0.5 px-2.5 py-1.5">
+                        <span className="max-w-60 truncate font-medium">{label}</span>
+                        <DateLine span={shown} editing={drag?.id === r.id && drag.moved ? drag.mode : null} hasEnd={!!endDef} />
+                      </TooltipContent>
+                      </Tooltip>
                       {!inside && (
                         <span className="pointer-events-none absolute top-0 flex h-9 items-center text-xs whitespace-nowrap text-muted-foreground" style={{ left: left + Math.max(barW, 6) + 6 }}>
                           {label}
@@ -234,6 +265,12 @@ export default function TimelineView(p: ViewProps) {
           {/* today */}
           <div className={cn('pointer-events-none absolute inset-y-0 right-0 z-0', NAME_OFFSET)} aria-hidden>
             <div className="absolute inset-y-0 w-px bg-primary/70" style={{ left: (today - range.from) * dw + dw / 2 }} />
+            {target && (
+              <>
+                <div className="absolute inset-y-0 border-l border-dashed border-primary/60" style={{ left: (target.start - range.from) * dw }} />
+                <div className="absolute inset-y-0 border-l border-dashed border-primary/60" style={{ left: (target.end - range.from + 1) * dw }} />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -251,6 +288,29 @@ function moved(d: Drag): { start: number; end: number } {
   if (d.mode === 'move') return { start: start + d.delta, end: end + d.delta };
   if (d.mode === 'start') return { start: Math.min(start + d.delta, end), end };
   return { start, end: Math.max(end + d.delta, start) };
+}
+
+/** The dates in a bar's tooltip. While an edge is dragged, the date being changed is emphasised. */
+function DateLine({ span, editing, hasEnd }: { span: { start: number; end: number }; editing: DragMode | null; hasEnd: boolean }) {
+  const days = span.end - span.start + 1;
+  const thisYear = new Date().getFullYear();
+  const f = (n: number) => {
+    const d = new Date(n * 86_400_000);
+    return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: d.getUTCFullYear() !== thisYear ? 'numeric' : undefined, timeZone: 'UTC' });
+  };
+  const em = (on: boolean) => (on ? 'font-semibold underline underline-offset-2' : undefined);
+  return (
+    <span className="tabular-nums opacity-80">
+      <span className={em(editing === 'start' || editing === 'move')}>{f(span.start)}</span>
+      {days > 1 && (
+        <>
+          {' – '}
+          <span className={em(editing === 'end' || editing === 'move')}>{f(span.end)}</span>
+        </>
+      )}
+      {hasEnd && <> · {days === 1 ? '1 day' : `${days} days`}</>}
+    </span>
+  );
 }
 
 function fmtRange(s: { start: number; end: number }): string {
