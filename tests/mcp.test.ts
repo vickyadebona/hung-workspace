@@ -50,7 +50,7 @@ test('protocol basics: initialize, notifications, tools/list, unknown things', a
   assert.equal(init.result.protocolVersion, '2025-03-26');
   assert.equal(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, ws), null);
   const list: any = await handleRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, ws);
-  assert.deepEqual(list.result.tools.map((t: any) => t.name), ['list_tasks', 'add_task', 'complete_task', 'search', 'read_page', 'create_page', 'upload_image']);
+  assert.deepEqual(list.result.tools.map((t: any) => t.name), ['list_tasks', 'add_task', 'complete_task', 'search', 'read_page', 'create_page', 'save_meeting_note', 'upload_image']);
   const nope: any = await handleRpc({ jsonrpc: '2.0', id: 3, method: 'nope' }, ws);
   assert.equal(nope.error.code, -32601);
   const badTool: any = await handleRpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'rm_rf' } }, ws);
@@ -158,4 +158,59 @@ test('upload_image stores real images, refuses everything else, and the url can 
   assert.equal((await call(ws, 'upload_image', { data_base64: '' })).isError, true);
   const big = Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]);
   assert.equal((await call(ws, 'upload_image', { data_base64: big.toString('base64') })).isError, true);
+});
+
+test('save_meeting_note puts the summary word for word on the meeting page; re-saving never copies or overwrites', async () => {
+  const ws = as(await fresh(), VICKY);
+  const summary = '### Brunch Venue Options\n\n- Suggestions for an outing\n  - Porto’s: no big tables\n\n### Next Steps\n\n- **Text the list (Lauren)**\n\n  Group will review and decide.\n';
+  const link = 'https://notes.granola.ai/d/not_3biwbh61vpjcah';
+  const title = 'Flourish Small Group | 11.20.26';
+  const first = await call(ws, 'save_meeting_note', { title, date: '2026-11-20', topic: 'church', link: `${link}?utm_source=mcp`, summary });
+  assert.equal(first.isError, false);
+  const { id } = first.data.saved;
+  assert.deepEqual(first.data.saved, { id, created: true, summary: 'saved', transcriptPage: null });
+  const row = await ws.get(id);
+  assert.equal(row?.body?.trim(), summary.trim()); // verbatim, on the page itself
+  assert.equal(row?.space, ws.personalId);
+  assert.equal(row?.props.link, link); // tracking stripped
+  assert.equal(row?.props.topic, 'church');
+  assert.equal((await ws.list(ws.personalId)).filter((p) => p.parent === id).length, 0); // no sub-pages
+
+  // the user edits the page; a later save, now with a transcript, keeps the edits and links the transcript once
+  await ws.update(id, { body: `${summary}\nMy own thoughts.\n` });
+  for (let i = 0; i < 2; i++) {
+    const again = await call(ws, 'save_meeting_note', { title, link, summary, transcript: 'Speaker A: Hello.\nSpeaker B: Hi!' });
+    assert.equal(again.data.saved.id, id);
+    assert.equal(again.data.saved.created, false);
+    assert.equal(again.data.saved.summary, 'kept');
+    assert.equal((await ws.get(again.data.saved.transcriptPage))?.body?.trim(), 'Speaker A: Hello.\n\nSpeaker B: Hi!');
+  }
+  const body = (await ws.get(id))?.body ?? '';
+  assert.ok(body.startsWith(summary.trim()));
+  assert.match(body, /My own thoughts\./);
+  assert.equal(body.match(/\/p\//g)?.length, 1);
+
+  const pages = await ws.list(ws.personalId);
+  const dbs = pages.filter((p) => p.title === 'Granola notes');
+  assert.equal(dbs.length, 1);
+  assert.equal(pages.filter((p) => p.database === dbs[0].id).length, 1);
+  assert.equal(pages.filter((p) => p.parent === id).length, 1);
+
+  assert.equal((await call(ws, 'save_meeting_note', { title: ' ' })).isError, true);
+});
+
+test('save_meeting_note makes the largest summary heading H3 and changes nothing else', async () => {
+  const ws = as(await fresh(), VICKY);
+  const save = async (title: string, summary: string) => {
+    const { data } = await call(ws, 'save_meeting_note', { title, summary });
+    return (await ws.get(data.saved.id))?.body?.trim();
+  };
+  assert.equal(
+    await save('H1', '# Oils\n\n- Peppermint #1\n  - Demo\n\n## Uses\n\n```\n# a comment\n```\n\n#hashtag'),
+    '### Oils\n\n- Peppermint #1\n  - Demo\n\n#### Uses\n\n```\n# a comment\n```\n\n#hashtag',
+  );
+  assert.equal(await save('H2', '## A\n\n### B'), '### A\n\n#### B');
+  assert.equal(await save('H3', '### A\n\n#### B'), '### A\n\n#### B');
+  assert.equal(await save('H4', '#### A'), '#### A');
+  assert.equal(await save('Quote', '# A\n\n> said'), '### A\n\n> said');
 });

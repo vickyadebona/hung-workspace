@@ -1,11 +1,12 @@
 import type { Workspace } from './access.ts';
 import { HttpError } from './access.ts';
 import { saveImage } from './files.ts';
+import { saveMeetingNote } from './meeting-notes.ts';
 
 /**
  * A small Model Context Protocol server (JSON-RPC over HTTP, no streaming) so Claude, Duet and other MCP clients can work
  * with one person's workspace. Everything goes through the same access layer as the app, so a tool only ever sees what
- * that person can see. Tools: read your tasks, add a task, tick one off, search, read a page, create a page (Personal space only).
+ * that person can see. Tools: read your tasks, add a task, tick one off, search, read a page, create a page (Personal space only), save meeting notes.
  */
 const PROTOCOL = '2025-06-18';
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -82,6 +83,24 @@ const TOOLS = [
       required: ['title'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, title: 'Create a page' },
+  },
+  {
+    name: 'save_meeting_note',
+    description:
+      'Save a meeting\'s notes (e.g. from Granola) into the private "Granola notes" database in the user\'s Personal space. The meeting becomes a row (date, topic, link) whose page holds the summary word for word; a transcript, if given, goes in a "Transcript" sub-page. Pass the summary exactly as the notetaker gives it (Markdown: keep its headings, bullets, bold and indentation) and the transcript exactly as given; do not shorten or rewrite either, and do not add quote blocks the notetaker did not use. Large headings are saved as H3 automatically. Saving the same meeting again (same link, or same title and date) never adds a copy, and a page that already has text keeps it, so it is safe to re-run, e.g. to add a transcript later.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'The meeting title as the notetaker shows it' },
+        date: { type: 'string', description: 'Meeting date, YYYY-MM-DD' },
+        topic: { type: 'string', description: 'One of the database\'s Topic options, e.g. TerraScape, Church, Personal, Other' },
+        link: { type: 'string', description: 'Link to the note in the notetaker, e.g. https://notes.granola.ai/d/...' },
+        summary: { type: 'string', description: 'The full summary, verbatim Markdown' },
+        transcript: { type: 'string', description: 'The full transcript, verbatim. Leave out if the notetaker does not provide it' },
+      },
+      required: ['title'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, title: 'Save meeting notes' },
   },
   {
     name: 'upload_image',
@@ -171,6 +190,22 @@ async function callTool(ws: Workspace, name: string, args: Record<string, unknow
       } as any);
       return asJson({ created: { id: page.id, title: page.title, parent: page.parent ?? null } });
     }
+    case 'save_meeting_note': {
+      const str = (k: string, max: number) => (typeof args[k] === 'string' ? (args[k] as string).slice(0, max) : undefined);
+      try {
+        const saved = await saveMeetingNote(ws, {
+          title: str('title', 500) ?? '',
+          date: str('date', 10),
+          topic: str('topic', 100),
+          link: str('link', 2000),
+          summary: str('summary', 500_000),
+          transcript: str('transcript', 2_000_000),
+        });
+        return asJson({ saved });
+      } catch (e) {
+        return text(e instanceof Error ? e.message : String(e), true);
+      }
+    }
     case 'upload_image': {
       const b64 = typeof args.data_base64 === 'string' ? args.data_base64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '') : '';
       if (!b64) return text('Send the image as base64 in data_base64.', true);
@@ -196,7 +231,7 @@ export async function handleRpc(msg: Rpc, ws: Workspace, now?: Date): Promise<Re
         protocolVersion: SUPPORTED.includes(asked) ? asked : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'hung-workspace', version: '1.0.0' },
-        instructions: 'Your Hung Workspace: read and add your own tasks, search or read your pages, and create pages in your Personal space.',
+        instructions: 'Your Hung Workspace: read and add your own tasks, search or read your pages, create pages in your Personal space, and save meeting notes (summary and transcript) to your private Granola notes database.',
       });
     }
     case 'ping':

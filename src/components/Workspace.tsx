@@ -657,7 +657,25 @@ function TopBreadcrumb({
         {hidden.length > 0 && (
           <>
             <BreadcrumbItem className="md:hidden">
-              <BreadcrumbEllipsis />
+              {/* The parents that don't fit on a small screen. Clicking away or pressing Escape closes it. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="rounded-md outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted" aria-label="Show parent pages">
+                    <BreadcrumbEllipsis className="size-7" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-w-[min(18rem,85vw)] min-w-48">
+                  {hidden.map((a) => {
+                    const Fallback = a.kind === 'database' ? Table2Icon : FileTextIcon;
+                    return (
+                      <DropdownMenuItem key={a.id} onSelect={() => onOpen(a.id)}>
+                        {a.icon ? <span className="w-4 flex-none text-center" aria-hidden>{a.icon}</span> : <Fallback className="text-muted-foreground" />}
+                        <span className="truncate">{a.title || 'Untitled'}</span>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="md:hidden" />
           </>

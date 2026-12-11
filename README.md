@@ -138,6 +138,7 @@ Trying the screens on your Mac without a Google connection: start the app with `
 
 - `list_tasks`, `add_task`, `complete_task`: your My tasks list, across your spaces. `list_tasks` sorts by due date and returns 25 by default; it can be narrowed with `due_within_days`, `overdue_only`, `list` (part of a database's name) and `limit`
 - `search` and `read_page`: pages you can see (never anyone else's Personal space)
+- `save_meeting_note`: saves a meeting (e.g. from Granola) into a private **Granola notes** database in your Personal space: a row with date, topic and link, with the summary word for word on its page (main headings become H3), so it survives the notetaker deleting it. A transcript, if given, goes in a **Transcript** sub-page. Saving the same meeting again never makes a copy or overwrites text already on the page, so a sync can re-run or add a transcript later. (Rows of any database can now hold sub-pages.)
 
 Make a token in **Settings → Integrations → Connector** (one per tool, shown once, revocable). Then add a custom MCP connector in the tool with the address `https://<your-site>/mcp` and the header `Authorization: Bearer <token>`. In Claude Code:
 

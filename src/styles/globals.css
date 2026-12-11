@@ -174,3 +174,5 @@
   .bn-container .bn-editor { padding-left: 54px; margin-left: -54px; }
 }
 .bn-editor, .bn-container, .bn-mantine { background: transparent !important; }
+/* BlockNote draws a vertical line beside nested blocks, which reads as a quote. Notion has none; real quote blocks keep theirs. */
+.bn-container .bn-block-group .bn-block-group .bn-block-outer::before { border-left: 0 !important; }

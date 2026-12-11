@@ -395,7 +395,8 @@ export abstract class BasePageStore implements PageStore {
 
     // ----- a normal page or a new database -----
     const parent = input.parent ?? null;
-    const parentPage = parent ? all.find((p) => p.id === parent && !p.database) : undefined;
+    // a sub-page can sit under any page, a database row included (like Notion, e.g. a meeting's transcript under the meeting)
+    const parentPage = parent ? all.find((p) => p.id === parent) : undefined;
     if (parent && !parentPage) throw new Error('Parent page not found');
     if (parentPage && input.space && input.space !== parentPage.space) throw new Error('A sub-page belongs to its parent\'s space');
     const space = parentPage ? parentPage.space : (input.space ?? LEGACY_SPACE_ID);
@@ -446,7 +447,7 @@ export abstract class BasePageStore implements PageStore {
     if (patch.parent !== undefined && patch.parent !== null) {
       if (current.database) throw new Error('Rows cannot be moved out of their database');
       if (patch.parent === id) throw new Error('A page cannot be its own parent');
-      const newParent = all.find((p) => p.id === patch.parent && !p.database);
+      const newParent = all.find((p) => p.id === patch.parent);
       if (!newParent) throw new Error('Parent page not found');
       if (newParent.space !== current.space) throw new Error('A page can only be nested inside a page in the same space');
       // refuse moving a page under its own descendant
@@ -454,7 +455,8 @@ export abstract class BasePageStore implements PageStore {
       const byId = new Map(all.map((p) => [p.id, p]));
       while (cursor) {
         if (cursor === id) throw new Error('Cannot move a page inside itself');
-        cursor = byId.get(cursor)?.parent ?? null;
+        const up = byId.get(cursor);
+        cursor = up?.database ?? up?.parent ?? null; // a row's place is its database
       }
     }
 

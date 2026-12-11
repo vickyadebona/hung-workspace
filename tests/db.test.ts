@@ -186,7 +186,7 @@ test('changing the schema cleans row values and view references', async () => {
   assert.deepEqual((await store.get(r.id))!.props, { date: '2026-01-01' });
 });
 
-test('rows cannot be created in a normal page, nested, or given a schema', async () => {
+test('rows cannot be created in a normal page or given a schema; they can hold sub-pages', async () => {
   const { store } = await tmpStore();
   const page = await store.create({ title: 'plain' });
   await assert.rejects(store.create({ database: page.id, title: 'x' }), /Database not found/);
@@ -196,7 +196,10 @@ test('rows cannot be created in a normal page, nested, or given a schema', async
   const db = await store.create({ kind: 'database' });
   const r = await store.create({ database: db.id });
   await assert.rejects(store.update(r.id, { parent: page.id }), /Rows cannot be moved/);
-  await assert.rejects(store.create({ parent: r.id, title: 'child of a row' }), /Parent page not found/);
+  // a row can hold sub-pages (e.g. a meeting's transcript), and they go to the trash with it
+  const sub = await store.create({ parent: r.id, title: 'child of a row' });
+  assert.equal(sub.space, r.space);
+  assert.deepEqual((await store.remove(r.id)).sort(), [r.id, sub.id].sort());
 });
 
 test('deleting a database removes its rows (to trash) and nothing else', async () => {
