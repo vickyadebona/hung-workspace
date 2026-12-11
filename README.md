@@ -64,7 +64,9 @@ Backups leave **Personal spaces out on purpose**, so one person's private notes 
 
 ## Databases (Phase 2)
 
-Use **+ New database** in the sidebar. Each database has Table, Board, List and Calendar views with filters, sorting and properties (text, number, select, multi-select, date, checkbox, link). Board cards drag between columns (or use the "Move to" dropdown on a card, which also works on a phone). Calendar items drag between days. Rows don't appear in the sidebar; open one to get a full page with its properties on top. Edits to properties and views don't count as page edits, so they never trigger the "changed elsewhere" banner. Changes made by someone else show up when you switch back to the tab.
+Use **+ New database** in the sidebar. Each database has Table, Board, List, Calendar and Timeline views with filters, sorting and properties (text, number, select, multi-select, date, checkbox, link). Board cards drag between columns (or use the "Move to" dropdown on a card, which also works on a phone). Calendar items drag between days. Rows don't appear in the sidebar; open one to get a full page with its properties on top. Edits to properties and views don't count as page edits, so they never trigger the "changed elsewhere" banner. Changes made by someone else show up when you switch back to the tab.
+
+**Timeline** (add one with **+** next to the view tabs) draws each row as a bar from its **Start** date to its **End** date, with weekends shaded and a line for today. Pick the two date properties and a select to **Colour** the bars by (e.g. Status) in the toolbar; it guesses them from names like Start, End or Due. Without an End property every item is one day long. Drag a bar to move it, drag its left or right edge to change the start or end, click it to open the row. Rows with no date are listed too: click their lane to put them on the timeline. **Week**, **Month** and **Quarter** change how much time fits on screen, and **Today** scrolls back to now.
 
 ## Backups
 
@@ -158,7 +160,7 @@ npx astro check   # types
 
 ## Not yet (planned)
 
-A timeline view, comments and @mentions, row templates and recurring tasks, inline databases inside pages, Claude access (API/MCP), quick capture and bug list, drag-to-reorder, live co-editing, a hosted database for Vercel. Pages are stored through a `PageStore` interface (`src/lib/storage.ts`), so a database-backed store can replace the file store when it goes on Vercel.
+Comments and @mentions, row templates and recurring tasks, inline databases inside pages, Claude access (API/MCP), quick capture and bug list, drag-to-reorder, live co-editing, a hosted database for Vercel. Pages are stored through a `PageStore` interface (`src/lib/storage.ts`), so a database-backed store can replace the file store when it goes on Vercel.
 
 ## Put it on Vercel (shared with Andrew)
 

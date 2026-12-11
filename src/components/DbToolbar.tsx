@@ -21,7 +21,7 @@ import {
 import { checkFormula, FORMULA_FUNCTIONS } from '../lib/formula';
 import type { PageMeta } from './api';
 import type { CellCtx } from './cells';
-import { CalendarDaysIcon, KanbanIcon, ListIcon, MoreHorizontalIcon, PlusIcon, Settings2Icon, TableIcon, Trash2Icon, XIcon, type LucideIcon } from 'lucide-react';
+import { CalendarDaysIcon, GanttChartIcon, KanbanIcon, ListIcon, MoreHorizontalIcon, PlusIcon, Settings2Icon, TableIcon, Trash2Icon, XIcon, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -33,8 +33,8 @@ import DeleteButton from './ConfirmDelete';
 import Popover, { MenuLabel, MenuNote } from './Popover';
 import SimpleSelect from './SimpleSelect';
 
-const VIEW_ICON: Record<ViewType, LucideIcon> = { table: TableIcon, board: KanbanIcon, list: ListIcon, calendar: CalendarDaysIcon };
-const VIEW_LABEL: Record<ViewType, string> = { table: 'Table', board: 'Board', list: 'List', calendar: 'Calendar' };
+const VIEW_ICON: Record<ViewType, LucideIcon> = { table: TableIcon, board: KanbanIcon, list: ListIcon, calendar: CalendarDaysIcon, timeline: GanttChartIcon };
+const VIEW_LABEL: Record<ViewType, string> = { table: 'Table', board: 'Board', list: 'List', calendar: 'Calendar', timeline: 'Timeline' };
 
 interface ToolbarProps {
   schema: PropertyDef[];
@@ -63,8 +63,16 @@ export default function DbToolbar({ schema, views, view, onSelectView, onViews, 
       filters: [],
       sorts: [],
       groupBy: type === 'board' ? selects[0]?.id : undefined,
-      dateProp: type === 'calendar' ? dates[0]?.id : undefined,
+      dateProp: type === 'calendar' || type === 'timeline' ? dates[0]?.id : undefined,
     };
+    if (type === 'timeline') {
+      // guess the end from the names, e.g. Start / End, Start date / Due
+      const start = dates.find((d) => /start|begin|from/i.test(d.name)) ?? dates[0];
+      const end = dates.find((d) => d !== start && /end|due|finish|target|until|to\b/i.test(d.name));
+      v.dateProp = start?.id;
+      v.endProp = end?.id;
+      v.groupBy = (selects.find((d) => /status|stage|state/i.test(d.name)) ?? selects[0])?.id;
+    }
     onViews([...views, v]);
     onSelectView(v.id);
   };
@@ -82,9 +90,9 @@ export default function DbToolbar({ schema, views, view, onSelectView, onViews, 
 
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-1.5">
-      <div className="flex flex-wrap items-center gap-1">
-        <Tabs value={view.id} onValueChange={onSelectView}>
-          <TabsList aria-label="Views" className="h-auto flex-wrap justify-start">
+      <div className="flex max-w-full min-w-0 items-center gap-1">
+        <Tabs value={view.id} onValueChange={onSelectView} className="min-w-0">
+          <TabsList aria-label="Views" className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
             {views.map((v) => {
               const Icon = VIEW_ICON[v.type];
               return (
@@ -128,6 +136,39 @@ export default function DbToolbar({ schema, views, view, onSelectView, onViews, 
               options={selects.map((p) => ({ value: p.id, label: p.name }))}
             />
           </label>
+        )}
+        {view.type === 'timeline' && (
+          <>
+            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              Start
+              <SimpleSelect
+                aria-label="Start date"
+                value={view.dateProp ?? ''}
+                onChange={(v) => updateView({ dateProp: v || undefined, endProp: view.endProp === v ? undefined : view.endProp })}
+                placeholder="(no date property)"
+                disabled={dates.length === 0}
+                options={dates.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              End
+              <SimpleSelect
+                aria-label="End date"
+                value={view.endProp ?? ''}
+                onChange={(v) => updateView({ endProp: v || undefined })}
+                options={[{ value: '', label: 'None (one day)' }, ...dates.filter((p) => p.id !== view.dateProp).map((p) => ({ value: p.id, label: p.name }))]}
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              Colour
+              <SimpleSelect
+                aria-label="Colour bars by"
+                value={view.groupBy ?? ''}
+                onChange={(v) => updateView({ groupBy: v || undefined })}
+                options={[{ value: '', label: 'None' }, ...selects.map((p) => ({ value: p.id, label: p.name }))]}
+              />
+            </label>
+          </>
         )}
         {view.type === 'calendar' && (
           <label className="flex items-center gap-1.5 text-sm text-muted-foreground">

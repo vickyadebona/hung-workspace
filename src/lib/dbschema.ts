@@ -63,7 +63,7 @@ export function isDerived(def: PropertyDef): boolean {
 export type PropValue = string | number | boolean | string[] | null;
 export type Props = Record<string, PropValue>;
 
-export const VIEW_TYPES = ['table', 'board', 'list', 'calendar'] as const;
+export const VIEW_TYPES = ['table', 'board', 'list', 'calendar', 'timeline'] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 
 export const FILTER_OPS = [
@@ -82,6 +82,9 @@ export const FILTER_OPS = [
 ] as const;
 export type FilterOp = (typeof FILTER_OPS)[number];
 
+export const TIMELINE_ZOOMS = ['week', 'month', 'quarter'] as const;
+export type TimelineZoom = (typeof TIMELINE_ZOOMS)[number];
+
 export const TITLE_ID = 'title'; // the built-in Name column
 
 export interface Filter {
@@ -99,8 +102,10 @@ export interface View {
   type: ViewType;
   filters: Filter[];
   sorts: Sort[];
-  groupBy?: string; // board: a select property id
-  dateProp?: string; // calendar: a date property id
+  groupBy?: string; // board: a select property id (timeline: the select that colours the bars)
+  dateProp?: string; // calendar: a date property id (timeline: when an item starts)
+  endProp?: string; // timeline: when an item ends (optional; without it every item is one day long)
+  zoom?: TimelineZoom; // timeline: how much time fits on screen
   nestBy?: string; // table / list: a single-link relation to this same database; rows are shown nested under their parent
   widths?: Record<string, number>; // table: column widths in pixels, by property id (or 'title')
   wrap?: boolean; // table: show long text across several lines instead of cutting it off
@@ -274,10 +279,17 @@ export function sanitizeViews(input: unknown, schema: PropertyDef[]): View[] {
     const nest = schema.find((p) => p.id === raw.nestBy && p.type === 'relation' && !p.relation?.reverseOf && p.relation?.single);
     if ((type === 'table' || type === 'list') && nest) view.nestBy = nest.id;
     const dt = schema.find((p) => p.id === raw.dateProp && p.type === 'date');
-    if (type === 'calendar' && dt) view.dateProp = dt.id;
-    else if (type === 'calendar') {
+    if ((type === 'calendar' || type === 'timeline') && dt) view.dateProp = dt.id;
+    else if (type === 'calendar' || type === 'timeline') {
       const first = schema.find((p) => p.type === 'date');
       if (first) view.dateProp = first.id;
+    }
+    if (type === 'timeline') {
+      const end = schema.find((p) => p.id === raw.endProp && p.type === 'date' && p.id !== view.dateProp);
+      if (end) view.endProp = end.id;
+      const color = schema.find((p) => p.id === raw.groupBy && p.type === 'select');
+      if (color) view.groupBy = color.id;
+      if (TIMELINE_ZOOMS.includes(raw.zoom as TimelineZoom)) view.zoom = raw.zoom as TimelineZoom;
     }
     return view;
   });
@@ -543,6 +555,53 @@ export function monthGrid(year: number, month0: number): string[][] {
     weeks.push(Array.from({ length: 7 }, (_, j) => isoDate(year, month0, i + j - firstDow + 1)));
   }
   return weeks;
+}
+
+/* ---------- timeline helpers ---------- */
+
+const DAY_MS = 86_400_000;
+
+/** Days since 1970-01-01 for an ISO date (UTC, so daylight saving never shifts a bar). */
+export function dayNumber(iso: string): number {
+  return Math.round(Date.parse(iso + 'T00:00:00Z') / DAY_MS);
+}
+
+/** The ISO date for a day number. */
+export function dayIso(n: number): string {
+  return new Date(n * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Where a row sits on a timeline, as inclusive day numbers. A row with only one of the two dates is a
+ * one-day item on that date; an end before the start is treated as a one-day item on the start.
+ * Returns null for a row with no dates.
+ */
+export function timelineSpan(row: Row, startId?: string, endId?: string): { start: number; end: number } | null {
+  const s = startId ? row.props[startId] : null;
+  const e = endId ? row.props[endId] : null;
+  const start = typeof s === 'string' && isValidDate(s) ? dayNumber(s) : null;
+  const end = typeof e === 'string' && isValidDate(e) ? dayNumber(e) : null;
+  if (start === null && end === null) return null;
+  const a = start ?? end!;
+  const b = end ?? a;
+  return { start: a, end: Math.max(a, b) };
+}
+
+/** The days a timeline shows: every item plus today, with some room either side, capped at three years. */
+export function timelineRange(spans: { start: number; end: number }[], today: number, pad = 14): { from: number; to: number } {
+  let from = today - pad;
+  let to = today + pad * 3;
+  for (const s of spans) {
+    from = Math.min(from, s.start - pad);
+    to = Math.max(to, s.end + pad);
+  }
+  const max = 3 * 366;
+  if (to - from > max) {
+    // keep today in view: trim the side further from it
+    if (today - from > to - today) from = Math.max(from, to - max);
+    else to = Math.min(to, from + max);
+  }
+  return { from, to };
 }
 
 /* ---------- worked-out properties: the other side of a relation, and rollups ---------- */

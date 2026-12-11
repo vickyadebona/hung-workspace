@@ -28,6 +28,8 @@ export interface ViewProps {
   onOpen: (id: string) => void;
   onAdd: (initial: { props?: Record<string, unknown> }) => void;
   onProp: (rowId: string, propId: string, value: PropValue) => void;
+  /** Change several properties of one row in a single save (e.g. a timeline bar's start and end). */
+  onProps: (rowId: string, patch: Record<string, PropValue>) => void;
   onTitle: (rowId: string, title: string) => void;
   onDelete: (rowId: string) => void;
   onCreateOption: (propId: string, name: string) => Promise<string | null>;

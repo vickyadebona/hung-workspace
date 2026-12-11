@@ -10,6 +10,7 @@ import { useCellCtx } from './cells';
 import { DatabaseSkeleton } from './Skeletons';
 import { useDatabases } from './workspace-context';
 import { BoardView, CalendarView, ListView, TableView } from './DbViews';
+import TimelineView from './TimelineView';
 
 interface Props {
   dbId: string;
@@ -132,6 +133,13 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
     });
   };
 
+  const setProps = (rowId: string, patch: Record<string, PropValue>) => {
+    setRows((rs) => rs.map((r) => (r.id === rowId ? { ...r, props: { ...r.props, ...patch } } : r)));
+    track(api.update(rowId, { props: patch })).then((res) => {
+      if (!res.ok) load();
+    });
+  };
+
   const setRowTitle = (rowId: string, t: string) => {
     setRows((rs) => rs.map((r) => (r.id === rowId ? { ...r, title: t || 'Untitled' } : r)));
     track(api.update(rowId, { title: t })).then((res) => {
@@ -214,6 +222,7 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
     onOpen: onOpenRow,
     onAdd: addRow,
     onProp: setProp,
+    onProps: setProps,
     onTitle: setRowTitle,
     onDelete: deleteRow,
     onCreateOption: createOption,
@@ -256,6 +265,7 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
       {view.type === 'board' && <BoardView {...common} />}
       {view.type === 'list' && <ListView {...common} />}
       {view.type === 'calendar' && <CalendarView {...common} />}
+      {view.type === 'timeline' && <TimelineView {...common} />}
     </div>
   );
 }
