@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { local } from '@/lib/local';
 
 export type ThemePref = 'auto' | 'light' | 'dark';
 
@@ -12,7 +13,7 @@ export interface Theme {
 
 /** Light/dark mode: a saved choice, otherwise follow the system. */
 export function useTheme(): Theme {
-  const [pref, setPrefState] = useState<ThemePref>(() => (localStorage.getItem('wn_theme') as ThemePref) || 'auto');
+  const [pref, setPrefState] = useState<ThemePref>(() => (local.get('wn_theme') as ThemePref) || 'auto');
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function useTheme(): Theme {
   }, [effective]);
 
   const setPref = (next: ThemePref) => {
-    localStorage.setItem('wn_theme', next);
+    local.set('wn_theme', next);
     setPrefState(next);
   };
   return { pref, effective, setPref };

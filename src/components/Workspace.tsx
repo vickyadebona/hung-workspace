@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDaysIcon, CheckIcon, ListChecksIcon, ChevronRightIcon, ChevronsUpDownIcon, DatabaseIcon, FileTextIcon, FolderInputIcon, FoldersIcon, LogOutIcon, MoreHorizontalIcon, PlusIcon, SearchIcon, SettingsIcon, Table2Icon, Trash2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { local } from '@/lib/local';
 import { useTheme } from '@/hooks/use-theme';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +16,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
+import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { Separator } from '@/components/ui/separator';
 import {
   Sidebar,
   SidebarContent,
@@ -77,7 +80,7 @@ function firstPage(list: PageMeta[], space: string | null): PageMeta | undefined
 export default function Workspace(props: Props) {
   return (
     <TooltipProvider>
-      <SidebarProvider style={{ '--sidebar-width': '17.5rem' } as React.CSSProperties}>
+      <SidebarProvider style={{ '--sidebar-width': '15.5rem' } as React.CSSProperties}>
         <WorkspaceInner {...props} />
       </SidebarProvider>
     </TooltipProvider>
@@ -104,23 +107,14 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
   const [deleting, setDeleting] = useState<PageMeta | null>(null);
   const logoutForm = useRef<HTMLFormElement>(null);
   const { setOpenMobile } = useSidebar();
-  const [expanded, setExpanded] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem('wn_expanded') || '[]'));
-    } catch {
-      return new Set();
-    }
-  });
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(local.json<string[]>('wn_expanded', [])));
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const theme = useTheme();
 
   const setActiveSpace = useCallback((id: string) => {
     setActiveSpaceState(id);
-    try {
-      localStorage.setItem('wn_space', id);
-    } catch {
-      /* private window: the choice just won't be remembered */
-    }
+    local.set('wn_space', id);
   }, []);
 
   const go = useCallback((id: string | null, replace = false) => {
@@ -172,19 +166,18 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
       setSpaces(sp.spaces);
       setPersonalId(sp.personal);
       setPeople(sp.people ?? {});
-      if (idFromPath()) return; // the page's own space is picked once it loads
+      const space = sp.spaces.find((x) => x.id === local.get('wn_space'))?.id ?? sp.personal;
+      if (idFromPath()) {
+        // The page's own space is picked once it loads. Until then (or if the link is to a page that
+        // no longer exists) show the usual space, so the sidebar is never left empty.
+        setActiveSpaceState((cur) => cur ?? space);
+        return;
+      }
       if (viewFromPath() !== 'page') {
-        setActiveSpace(sp.spaces.find((x) => x.id === localStorage.getItem('wn_space'))?.id ?? sp.personal);
+        setActiveSpace(space);
         setLoading(false);
         return;
       }
-      let saved: string | null = null;
-      try {
-        saved = localStorage.getItem('wn_space');
-      } catch {
-        saved = null;
-      }
-      const space = sp.spaces.find((x) => x.id === saved)?.id ?? sp.personal;
       setActiveSpace(space);
       const first = firstPage(list, space);
       if (first) go(first.id, true);
@@ -236,7 +229,7 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
   const pagesRef = useMemoRef(pages);
 
   useEffect(() => {
-    localStorage.setItem('wn_expanded', JSON.stringify([...expanded]));
+    local.set('wn_expanded', JSON.stringify([...expanded]));
   }, [expanded]);
 
   const children = useMemo(() => {
@@ -352,12 +345,12 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
   };
   const hasKids = (id: string) => (children.get(id) ?? []).length > 0;
   const activeInfo = spaces.find((x) => x.id === activeSpace);
-  /** The pages above a page, outermost first (stops at the top of its space). */
+  /** The pages above a page, outermost first (stops at the top of its space). A database row sits under its database. */
   const ancestorsOf = (p: Page): PageMeta[] => {
-    if (p.database) return [];
     const byId = new Map(pages.map((x) => [x.id, x]));
     const chain: PageMeta[] = [];
-    let cur = p.parent ? byId.get(p.parent) : undefined;
+    const up = p.database ?? p.parent;
+    let cur = up ? byId.get(up) : undefined;
     while (cur && chain.length < 12) {
       chain.unshift(cur);
       cur = cur.parent ? byId.get(cur.parent) : undefined;
@@ -504,8 +497,18 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
       </Sidebar>
 
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
-        <header className="flex h-10 flex-none items-center px-2">
-          <SidebarTrigger className="text-muted-foreground" />
+        <header className="flex h-11 flex-none items-center gap-1 px-2 md:px-3">
+          <SidebarTrigger className="flex-none text-muted-foreground" />
+          <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+          <TopBreadcrumb
+            view={view}
+            page={view === 'page' && !loading && !missing ? page : null}
+            live={page ? pages.find((x) => x.id === page.id) : undefined}
+            ancestors={page && view === 'page' ? ancestorsOf(page) : []}
+            spaceName={activeInfo?.name}
+            onOpen={(id) => go(id)}
+          />
+          <div ref={setStatusSlot} className="ml-auto flex flex-none items-center pl-2" />
         </header>
         <div className="min-h-0 flex-1 overflow-auto">
           {view === 'my-tasks' && <MyTasksView onOpen={(id) => go(id)} />}
@@ -526,7 +529,7 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
             <div className={emptyState}>
               <div>
                 <p>That page doesn't exist (it may have been deleted).</p>
-                <Button variant="outline" className="mt-2" onClick={() => go(null, true)}>
+                <Button variant="outline" className="mt-2" onClick={() => switchSpace(activeSpace ?? personalId ?? '')}>
                   Go home
                 </Button>
               </div>
@@ -551,9 +554,8 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
               page={page}
               theme={theme.effective}
               onMeta={onMeta}
-              ancestors={ancestorsOf(page)}
               subpages={page.database ? [] : (children.get(page.id) ?? [])}
-              spaceName={activeInfo?.name}
+              statusSlot={statusSlot}
               onOpen={(id) => go(id)}
               onSubCreated={async (child) => {
                 await refreshList();
@@ -605,6 +607,80 @@ function WorkspaceInner({ initialId, initialView = 'page', userName, userEmail }
         }}
       />
     </WorkspaceDataProvider>
+  );
+}
+
+/** Where you are, Notion style: space › parent pages › this page. On a phone only the nearest parent shows. */
+function TopBreadcrumb({
+  view,
+  page,
+  live,
+  ancestors,
+  spaceName,
+  onOpen,
+}: {
+  view: AppView;
+  page: Page | null;
+  live?: PageMeta;
+  ancestors: PageMeta[];
+  spaceName?: string;
+  onOpen: (id: string) => void;
+}) {
+  const crumb = 'inline-flex h-7 max-w-44 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm';
+  if (view !== 'page') {
+    return (
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbPage className={crumb}>{view === 'my-tasks' ? 'My tasks' : 'Calendar'}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+    );
+  }
+  if (!page) return null;
+  const hidden = ancestors.slice(0, -1);
+  const last = ancestors.at(-1);
+  const title = (live?.title ?? page.title) || 'Untitled';
+  const icon = live?.icon ?? page.icon;
+  return (
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList>
+        {spaceName && (
+          <>
+            <BreadcrumbItem className="hidden md:inline-flex">
+              <span className={cn(crumb, 'text-muted-foreground')}>{spaceName}</span>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="hidden md:block" />
+          </>
+        )}
+        {hidden.length > 0 && (
+          <>
+            <BreadcrumbItem className="md:hidden">
+              <BreadcrumbEllipsis />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className="md:hidden" />
+          </>
+        )}
+        {ancestors.map((a) => (
+          <Fragment key={a.id}>
+            <BreadcrumbItem className={a === last ? undefined : 'hidden md:inline-flex'}>
+              <button type="button" className={cn(crumb, 'text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50')} onClick={() => onOpen(a.id)}>
+                {a.icon && <span aria-hidden>{a.icon}</span>}
+                <span className="truncate">{a.title || 'Untitled'}</span>
+              </button>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator className={a === last ? undefined : 'hidden md:block'} />
+          </Fragment>
+        ))}
+        <BreadcrumbItem className="min-w-0">
+          <BreadcrumbPage className={cn(crumb, 'max-w-60')}>
+            {icon && <span aria-hidden>{icon}</span>}
+            <span className="truncate">{title}</span>
+          </BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }
 

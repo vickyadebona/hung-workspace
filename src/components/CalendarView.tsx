@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { addDays, dayLabel, groupByDay, localKey, startOfDay, timeLabel } from '../lib/calendar-days';
 import type { CalendarEvent } from './api';
-import { pageShell } from './PageEditor';
+import { wideShell, ViewTitle } from './page-layout';
 import { useCalendar } from './use-calendar';
 
 type Mode = 'week' | 'agenda';
@@ -47,15 +47,11 @@ export default function CalendarView() {
       : `From ${anchor.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
 
   return (
-    <div className={cn(pageShell, 'max-w-[1200px]')}>
-      <div className="mb-1 flex items-center gap-3 md:pl-[54px]">
-        <CalendarDaysIcon className="size-8 text-muted-foreground" aria-hidden />
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Calendar</h1>
-      </div>
-      <p className="mb-4 text-sm text-muted-foreground md:pl-[54px]">Your Google Calendar at a glance. Read only: edit events in Google Calendar.</p>
+    <div className={wideShell}>
+      <ViewTitle icon={<CalendarDaysIcon />} title="Calendar" description="Your Google Calendar at a glance. Read only: edit events in Google Calendar." />
 
       {note && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm md:ml-[54px]" role="status">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm" role="status">
           {note}
           <Button size="xs" variant="ghost" onClick={() => setNote(null)}>
             Dismiss
@@ -64,12 +60,12 @@ export default function CalendarView() {
       )}
 
       {(state.kind === 'not-connected' || state.kind === 'expired') && <ConnectCard expired={state.kind === 'expired'} />}
-      {state.kind === 'not-configured' && <p className="text-muted-foreground md:pl-[54px]">Google sign-in is not set up for this app, so the calendar cannot be connected.</p>}
-      {state.kind === 'error' && <p className="text-muted-foreground md:pl-[54px]">Couldn't load your calendar: {state.message}</p>}
+      {state.kind === 'not-configured' && <p className="text-muted-foreground">Google sign-in is not set up for this app, so the calendar cannot be connected.</p>}
+      {state.kind === 'error' && <p className="text-muted-foreground">Couldn't load your calendar: {state.message}</p>}
 
       {(state.kind === 'loading' || state.kind === 'ready') && (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2 md:pl-[54px]">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setAnchor(startOfDay(new Date()))}>
               Today
             </Button>
@@ -91,7 +87,7 @@ export default function CalendarView() {
           </div>
 
           {state.kind === 'loading' ? (
-            <div className="grid gap-2 md:pl-[54px]" role="status" aria-label="Loading your calendar">
+            <div className="grid gap-2" role="status" aria-label="Loading your calendar">
               {Array.from({ length: 5 }, (_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
@@ -103,7 +99,7 @@ export default function CalendarView() {
           )}
 
           {state.kind === 'ready' && state.calendars.length > 0 && (
-            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground md:pl-[54px]">
+            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               {state.calendars.map((c) => (
                 <span key={c.id} className="inline-flex items-center gap-1">
                   <span className="size-2 rounded-full" style={{ background: c.color }} aria-hidden /> {c.name}
@@ -119,7 +115,7 @@ export default function CalendarView() {
 
 function ConnectCard({ expired }: { expired: boolean }) {
   return (
-    <div className="max-w-xl rounded-xl border bg-card p-5 text-card-foreground md:ml-[54px]">
+    <div className="max-w-xl rounded-xl border bg-card p-5 text-card-foreground">
       <h2 className="mb-1 font-medium">{expired ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}</h2>
       <p className="mb-3 text-sm text-muted-foreground">
         {expired ? 'Google stopped accepting the earlier connection (it can expire or be revoked). ' : ''}
@@ -185,7 +181,7 @@ function AgendaList({ events, keys, todayKey }: { events: CalendarEvent[]; keys:
   const grouped = groupByDay(events, keys);
   const days = keys.filter((k) => (grouped.get(k)?.length ?? 0) > 0 || k === todayKey);
   return (
-    <div className="flex max-w-2xl flex-col gap-4 md:pl-[54px]">
+    <div className="flex max-w-2xl flex-col gap-4">
       {days.map((k) => (
         <section key={k} aria-label={dayLabel(k)}>
           <h3 className="mb-1.5 text-sm font-medium">

@@ -31,7 +31,8 @@ export default function SearchModal({ open, onOpenChange, onOpen, spaces }: Prop
     }
     let stale = false;
     const t = setTimeout(async () => {
-      const r = await api.search(q);
+      // a failed search (offline, server restarting) shows "No matches" instead of an unhandled error
+      const r = await api.search(q).catch(() => [] as SearchHit[]);
       if (stale) return;
       setResults(r);
       setSearched(true);

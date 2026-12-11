@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { bucketOf, type TaskBucket } from '../lib/mytasks-buckets';
 import { api, type MyTask } from './api';
-import { pageShell } from './PageEditor';
+import { pageShell, ViewTitle } from './page-layout';
 import Popover from './Popover';
 
 const SECTIONS: { key: TaskBucket; label: string }[] = [
@@ -110,15 +110,11 @@ export default function MyTasksView({ onOpen }: { onOpen: (id: string) => void }
 
   return (
     <div className={pageShell}>
-      <div className="mb-1 flex items-center gap-3 md:pl-[54px]">
-        <ListChecksIcon className="size-8 text-muted-foreground" aria-hidden />
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">My tasks</h1>
-      </div>
-      <p className="mb-5 text-sm text-muted-foreground md:pl-[54px]">Everything assigned to you, across all your spaces.</p>
+      <ViewTitle icon={<ListChecksIcon />} title="My tasks" description="Everything assigned to you, across all your spaces." />
 
-      <form onSubmit={add} className="mb-6 flex flex-wrap items-center gap-2 md:pl-[54px]">
-        <Input className="min-w-56 flex-1" placeholder="Add a task for yourself…" aria-label="New task" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
-        <Input className="w-40" type="date" aria-label="Due date (optional)" value={due} onChange={(e) => setDue(e.target.value)} />
+      <form onSubmit={add} className="mb-8 flex flex-wrap items-center gap-2">
+        <Input className="w-full sm:w-auto sm:min-w-56 sm:flex-1" placeholder="Add a task for yourself…" aria-label="New task" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        <Input className="w-auto flex-1 sm:w-40 sm:flex-none" type="date" aria-label="Due date (optional)" value={due} onChange={(e) => setDue(e.target.value)} />
         <Button type="submit" disabled={!title.trim() || adding}>
           <PlusIcon /> Add
         </Button>
@@ -155,7 +151,7 @@ export default function MyTasksView({ onOpen }: { onOpen: (id: string) => void }
         )}
       </form>
 
-      <div className="md:pl-[54px]">
+      <div>
         {tasks === null && !error && (
           <div className="flex flex-col gap-3" role="status" aria-label="Loading tasks">
             {Array.from({ length: 6 }, (_, i) => (
@@ -185,7 +181,7 @@ export default function MyTasksView({ onOpen }: { onOpen: (id: string) => void }
           if (rows.length === 0) return null;
           return (
             <section key={key} className="mb-6" aria-label={label}>
-              <h2 className={cn('mb-1 text-xs font-medium tracking-wide uppercase', key === 'overdue' ? 'text-destructive' : 'text-muted-foreground')}>
+              <h2 className={cn('mb-1 border-b pb-1.5 text-xs font-medium', key === 'overdue' ? 'text-destructive' : 'text-muted-foreground')}>
                 {label} <span className="font-normal">· {rows.length}</span>
               </h2>
               <ul>
@@ -219,7 +215,7 @@ export default function MyTasksView({ onOpen }: { onOpen: (id: string) => void }
 function TaskRow({ t, today, onOpen, onToggle }: { t: MyTask; today: string; onOpen: (id: string) => void; onToggle: (t: MyTask) => void }) {
   const late = !t.done && t.due !== null && t.due < today;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5">
+    <li className="-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 hover:bg-muted/60">
       <Checkbox checked={t.done} disabled={!t.toggle} aria-label={`${t.done ? 'Reopen' : 'Complete'} ${t.title}`} onCheckedChange={() => onToggle(t)} />
       <button type="button" className={cn('min-w-0 flex-1 truncate text-left text-sm font-medium outline-none hover:underline focus-visible:underline', t.done && 'text-muted-foreground line-through')} onClick={() => onOpen(t.id)}>
         {t.title}

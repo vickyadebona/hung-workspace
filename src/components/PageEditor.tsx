@@ -5,11 +5,11 @@ import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/core/fonts/inter.css';
 import '@blocknote/mantine/style.css';
 import { cn } from '@/lib/utils';
-import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
-import { ChevronRightIcon, FileTextIcon, Table2Icon } from 'lucide-react';
+import { FileTextIcon, Table2Icon } from 'lucide-react';
 import { api, type Page, type PageMeta } from './api';
-import IconPicker from './IconPicker';
+import { Banner, PageHeading, pageShell } from './page-layout';
 import { childPageIds, childPagesToLinks, linkParagraphsToChildPages } from './childpage-blocks';
 import { pageRegistry, pageSchema } from './childpage';
 
@@ -21,11 +21,10 @@ interface Props {
   onMeta: (id: string, patch: { title?: string; icon?: string; updatedAt?: string }) => void;
   onReload: () => void;
   extra?: ReactNode;
-  /** Pages above this one, outermost first (for the breadcrumb). */
-  ancestors?: PageMeta[];
   /** Pages directly inside this one. */
   subpages?: PageMeta[];
-  spaceName?: string;
+  /** Where the "Saved" indicator goes (the top bar), like Notion. */
+  statusSlot?: HTMLElement | null;
   onOpen?: (id: string) => void;
   /** Called after a sub-page has been created, so the sidebar can refresh and the new page can open. */
   onSubCreated?: (child: Page) => void;
@@ -33,7 +32,7 @@ interface Props {
 
 const SAVE_DELAY_MS = 800;
 
-export default function PageEditor({ page, theme, onMeta, onReload, extra, ancestors = [], subpages = [], spaceName, onOpen, onSubCreated }: Props) {
+export default function PageEditor({ page, theme, onMeta, onReload, extra, subpages = [], statusSlot, onOpen, onSubCreated }: Props) {
   const editor = useCreateBlockNote({
     schema: pageSchema,
     // Pasted, dropped or chosen images are stored by the workspace and shown from its own address.
@@ -172,53 +171,39 @@ export default function PageEditor({ page, theme, onMeta, onReload, extra, ances
 
   return (
     <div className={pageShell}>
+      {statusSlot &&
+        createPortal(
+          <span className={cn('text-xs whitespace-nowrap text-muted-foreground', (state === 'error' || state === 'conflict') && 'text-destructive')} aria-live="polite">
+            {label[state]}
+          </span>,
+          statusSlot,
+        )}
       {state === 'conflict' && (
         <Banner action={<Button size="sm" variant="outline" onClick={onReload}>Load latest</Button>}>
           This page was changed on another device or by someone else, so saving is paused to protect their changes.
         </Banner>
       )}
-      {ancestors.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-0.5 text-sm text-muted-foreground md:pl-[54px]">
-          {spaceName && <span className="px-1.5">{spaceName}</span>}
-          {ancestors.map((a) => (
-            <span key={a.id} className="flex items-center gap-0.5">
-              {(spaceName || a !== ancestors[0]) && <ChevronRightIcon className="size-3.5" aria-hidden />}
-              <Button variant="ghost" size="xs" className="h-6 max-w-48 text-muted-foreground" onClick={() => onOpen?.(a.id)}>
-                <span aria-hidden>{a.icon}</span>
-                <span className="truncate">{a.title || 'Untitled'}</span>
-              </Button>
-            </span>
-          ))}
-        </nav>
-      )}
-      <div className="mb-3 flex items-center gap-2 md:pl-[54px]">
-        <IconPicker
-          className={iconInput}
-          label="Page icon"
-          value={icon}
-          onChange={(v) => {
-            setIcon(v);
-            latest.current.icon = v;
-            onMeta(page.id, { icon: v });
-            schedule();
-          }}
-        />
-        <input
-          className={titleInput}
-          value={title}
-          placeholder="Untitled"
-          aria-label="Page title"
-          onChange={(e) => {
-            setTitle(e.target.value);
-            latest.current.title = e.target.value;
-            onMeta(page.id, { title: e.target.value || 'Untitled' });
-            schedule();
-          }}
-        />
-        <span className={cn('text-xs whitespace-nowrap text-muted-foreground', (state === 'error' || state === 'conflict') && 'text-destructive')} aria-live="polite">
-          {label[state]}
-        </span>
-      </div>
+      <PageHeading
+        icon={icon}
+        iconLabel="Page icon"
+        onIcon={(v) => {
+          setIcon(v);
+          latest.current.icon = v;
+          onMeta(page.id, { icon: v });
+          schedule();
+        }}
+        title={title}
+        titleLabel="Page title"
+        placeholder="Untitled"
+        onTitle={(v) => {
+          setTitle(v);
+          latest.current.title = v;
+          onMeta(page.id, { title: v || 'Untitled' });
+          schedule();
+        }}
+        onEnter={() => editor.focus()}
+        className={extra ? 'mb-3' : 'mb-4'}
+      />
       {extra}
       <div onClickCapture={followLinks}>
         <BlockNoteView editor={editor} theme={theme} onChange={schedule} slashMenu={false}>
@@ -227,16 +212,16 @@ export default function PageEditor({ page, theme, onMeta, onReload, extra, ances
       </div>
 
       {subpages.some((c) => !inline.includes(c.id)) && (
-        <section aria-label="Pages inside this page" className="mt-8 border-t pt-4">
-          <h2 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Pages inside this page</h2>
-          <ul>
+        <section aria-label="Pages inside this page" className="mt-10 border-t pt-3">
+          <h2 className="mb-1 px-0.5 text-xs font-medium text-muted-foreground">Pages inside this page</h2>
+          <ul className="-mx-2">
             {subpages
               .filter((c) => !inline.includes(c.id))
               .map((c) => (
                 <li key={c.id}>
-                  <Button variant="ghost" size="sm" className="w-full justify-start font-normal" onClick={() => onOpen?.(c.id)}>
+                  <Button variant="ghost" size="sm" className="w-full justify-start px-2 font-normal" onClick={() => onOpen?.(c.id)}>
                     {c.icon ? <span aria-hidden>{c.icon}</span> : c.kind === 'database' ? <Table2Icon className="text-muted-foreground" /> : <FileTextIcon className="text-muted-foreground" />}
-                    <span className="truncate">{c.title || 'Untitled'}</span>
+                    <span className="truncate underline decoration-border underline-offset-4">{c.title || 'Untitled'}</span>
                   </Button>
                 </li>
               ))}
@@ -247,19 +232,4 @@ export default function PageEditor({ page, theme, onMeta, onReload, extra, ances
   );
 }
 
-/* Shared by the page and database headers. */
-export const pageShell = 'mx-auto max-w-[860px] px-[18px] pt-6 pb-28 md:px-14 md:pt-10';
-export const iconInput =
-  'w-12 rounded-md border-0 bg-transparent p-0.5 text-center text-3xl outline-none hover:bg-muted focus-visible:bg-muted';
-export const titleInput =
-  'min-w-0 flex-1 border-0 bg-transparent py-1 text-3xl font-bold tracking-tight text-foreground outline-none placeholder:text-muted-foreground md:text-4xl';
-
-/** A yellow notice across the top of a page, with one action. */
-export function Banner({ children, action }: { children: ReactNode; action: ReactNode }) {
-  return (
-    <Alert className="mb-4 border-transparent bg-warn text-warn-foreground has-data-[slot=alert-action]:pr-32">
-      <AlertDescription className="text-warn-foreground">{children}</AlertDescription>
-      <AlertAction>{action}</AlertAction>
-    </Alert>
-  );
-}
+export { pageShell, Banner };

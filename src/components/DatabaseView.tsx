@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyView, type PropertyDef, type PropValue, type Row, type View } from '../lib/dbschema';
 import { Button } from '@/components/ui/button';
+import { local } from '@/lib/local';
 import { api, type Page, type PageMeta } from './api';
-import IconPicker from './IconPicker';
-import { Banner, iconInput, titleInput } from './PageEditor';
+import { Banner, PageHeading, wideShell } from './page-layout';
 import { addOption } from './dbops';
 import DbToolbar from './DbToolbar';
 import { useCellCtx } from './cells';
@@ -21,7 +21,7 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
   const [db, setDb] = useState<Page | null>(null);
   const [rows, setRows] = useState<PageMeta[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(`wn_view_${dbId}`));
+  const [activeId, setActiveId] = useState<string | null>(() => local.get(`wn_view_${dbId}`));
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('');
@@ -99,7 +99,7 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
 
   const selectView = (id: string) => {
     setActiveId(id);
-    localStorage.setItem(`wn_view_${dbId}`, id);
+    local.set(`wn_view_${dbId}`, id);
   };
 
   /* ---- schema ---- */
@@ -220,32 +220,26 @@ export default function DatabaseView({ dbId, onMeta, onOpenRow }: Props) {
   };
 
   return (
-    <div className="mx-auto max-w-[1200px] px-3.5 pt-6 pb-28 md:px-10 md:pt-8">
+    <div className={wideShell}>
       {error && (
         <Banner action={<Button size="sm" variant="outline" onClick={() => setError(null)}>Dismiss</Button>}>{error}</Banner>
       )}
-      <div className="mb-3 flex items-center gap-2">
-        <IconPicker
-          className={iconInput}
-          label="Database icon"
-          placeholder="🗂️"
-          value={icon}
-          onChange={(v) => {
-            setIcon(v);
-            saveMeta({ icon: v });
-          }}
-        />
-        <input
-          className={titleInput}
-          value={title}
-          placeholder="Untitled database"
-          aria-label="Database title"
-          onChange={(e) => {
-            setTitle(e.target.value);
-            saveMeta({ title: e.target.value });
-          }}
-        />
-      </div>
+      <PageHeading
+        icon={icon}
+        iconLabel="Database icon"
+        onIcon={(v) => {
+          setIcon(v);
+          saveMeta({ icon: v });
+        }}
+        title={title}
+        titleLabel="Database title"
+        placeholder="Untitled database"
+        onTitle={(v) => {
+          setTitle(v);
+          saveMeta({ title: v });
+        }}
+        className="mb-4"
+      />
       <DbToolbar
         schema={schema}
         views={views}

@@ -1,16 +1,16 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { pageShell } from './PageEditor';
+import { pageShell, wideShell } from './page-layout';
 
 /** Grey placeholder shapes shown while a page loads, shaped like the page that is about to appear. */
 export function PageSkeleton() {
   const lines = ['w-full', 'w-11/12', 'w-4/5', 'w-full', 'w-3/5'];
   return (
     <div className={pageShell} role="status" aria-label="Loading page">
-      <div className="mb-8 flex items-center gap-3 md:pl-[54px]">
-        <Skeleton className="size-10 rounded-lg" />
-        <Skeleton className="h-9 w-2/3" />
+      <div className="mb-8 flex flex-col gap-3">
+        <Skeleton className="size-14 rounded-lg" />
+        <Skeleton className="h-10 w-2/3" />
       </div>
-      <div className="flex flex-col gap-3 md:pl-[54px]">
+      <div className="flex flex-col gap-3">
         <Skeleton className="h-5 w-1/3" />
         {lines.map((w, i) => (
           <Skeleton key={i} className={`h-4 ${w}`} />
@@ -27,7 +27,7 @@ export function PageSkeleton() {
 /** The same idea for a database: a title, a row of view tabs, and a few table rows. */
 export function DatabaseSkeleton() {
   return (
-    <div className="mx-auto max-w-[1200px] px-3.5 pt-6 pb-28 md:px-10 md:pt-8" role="status" aria-label="Loading database">
+    <div className={wideShell} role="status" aria-label="Loading database">
       <div className="mb-4 flex items-center gap-3">
         <Skeleton className="size-10 rounded-lg" />
         <Skeleton className="h-9 w-64" />

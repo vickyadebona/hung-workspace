@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import EmojiPicker, { EmojiStyle, Theme } from 'emoji-picker-react';
 import { XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,21 +15,28 @@ interface Props {
   placeholder?: string;
   label: string;
   className?: string;
+  /** Use your own trigger (e.g. an "Add icon" button) instead of the emoji. */
+  asChild?: boolean;
+  children?: ReactNode;
 }
 
 /**
  * A button showing the icon; clicking it opens a proper emoji picker (search, categories, recently used)
  * instead of making you type or paste an emoji.
  */
-export default function IconPicker({ value, onChange, placeholder = DEFAULT_ICON, label, className }: Props) {
+export default function IconPicker({ value, onChange, placeholder = DEFAULT_ICON, label, className, asChild, children }: Props) {
   const [open, setOpen] = useState(false);
   const dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={label} title="Change icon" className={cn('cursor-pointer', className)}>
-          <span className={value ? '' : 'opacity-40'}>{value || placeholder}</span>
-        </button>
+        {asChild ? (
+          children
+        ) : (
+          <button type="button" aria-label={label} title="Change icon" className={cn('cursor-pointer', className)}>
+            <span className={value ? '' : 'opacity-40'}>{value || placeholder}</span>
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto gap-0 p-0">
         <EmojiPicker

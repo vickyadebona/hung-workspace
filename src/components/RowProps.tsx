@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { ArrowLeftIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import type { PropValue } from '../lib/dbschema';
 import { api, type Page } from './api';
 import { addOption } from './dbops';
@@ -10,12 +8,13 @@ import { useCellCtx } from './cells';
 interface Props {
   row: Page;
   db: Page;
-  onOpenDb: () => void;
+  /** Kept for callers; the database is reached from the breadcrumb in the top bar. */
+  onOpenDb?: () => void;
   onDb: (db: Page) => void;
 }
 
 /** The property panel shown at the top of a database row's page. */
-export default function RowProps({ row, db, onOpenDb, onDb }: Props) {
+export default function RowProps({ row, db, onDb }: Props) {
   const [values, setValues] = useState(row.props);
   const [dbState, setDbState] = useState(db);
   const [failed, setFailed] = useState(false);
@@ -41,16 +40,13 @@ export default function RowProps({ row, db, onOpenDb, onDb }: Props) {
   };
 
   return (
-    <div className="mb-3 md:ml-[54px]">
-      <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={onOpenDb}>
-        <ArrowLeftIcon /> {db.icon || '🗂️'} {db.title || 'Untitled database'}
-      </Button>
+    <div className="mb-4 border-b pb-3">
       {schema.length > 0 && (
-        <dl className="mt-2 mb-1 grid gap-0.5">
+        <dl className="grid gap-0.5">
           {schema.map((d) => (
-            <div key={d.id} className="grid grid-cols-[100px_1fr] items-center md:grid-cols-[140px_1fr]">
+            <div key={d.id} className="grid min-h-8 grid-cols-[110px_1fr] items-center gap-2 md:grid-cols-[160px_1fr]">
               <dt className="truncate text-sm text-muted-foreground">{d.name}</dt>
-              <dd className="max-w-sm">
+              <dd className="min-w-0 max-w-md">
                 <PropEditor def={d} value={values[d.id] ?? null} onChange={(v) => change(d.id, v)} onCreateOption={create} ctx={ctx} />
               </dd>
             </div>
